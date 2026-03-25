@@ -17,8 +17,7 @@ MOCK_MODE = False
 # Gemini API Key (for high-speed text)
 GEMINI_API_KEY = "AIzaSyANynddxRN_3tgBfEpSP9kYTe0bEndYx1g"
 # OpenAI API Key (for high-quality images)
-OPENAI_API_KEY = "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"
-
+OPENAI_API_KEY = 
 # Initialize Gemini Client
 client = genai.Client(api_key=GEMINI_API_KEY)
 
