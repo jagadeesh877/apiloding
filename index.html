@@ -57,8 +57,21 @@
             </div>
         </section>
 
+        <section class="image-preview-container" id="image-preview-container">
+            <div class="image-preview-wrapper">
+                <img id="image-preview" src="" alt="Preview">
+                <div class="remove-image" id="remove-image">
+                    <i class="fa-solid fa-xmark"></i>
+                </div>
+            </div>
+        </section>
+
         <footer class="input-area">
             <div class="input-glass">
+                <input type="file" id="image-input" accept="image/*" style="display: none;">
+                <button id="upload-btn" class="icon-btn upload-trigger" title="Upload Image">
+                    <i class="fa-solid fa-image"></i>
+                </button>
                 <input type="text" id="user-input" placeholder="Type your message here..." autocomplete="off">
                 <button id="send-btn" class="send-btn neon-bg">
                     <i class="fa-solid fa-paper-plane"></i>

@@ -1,12 +1,7 @@
 from flask import Flask, request, jsonify
 from flask_cors import CORS
 import os
-import random
-import uuid
 import requests
-from google import genai
-from PIL import Image
-import io
 
 app = Flask(__name__)
 CORS(app)
@@ -14,54 +9,81 @@ CORS(app)
 # --- CONFIGURATION ---
 MOCK_MODE = False 
 
-# Gemini API Key (for high-speed text)
-GEMINI_API_KEY = "AIzaSyANynddxRN_3tgBfEpSP9kYTe0bEndYx1g"
-# OpenAI API Key (for high-quality images)
-OPENAI_API_KEY = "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"
-
-# Initialize Gemini Client
-client = genai.Client(api_key=GEMINI_API_KEY)
+# OpenRouter API Key (for all services)
+OPENROUTER_API_KEY = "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"
 
 SYSTEM_PROMPT = """You are an intelligent assistant designed to solve user problems efficiently.
 Understand the query clearly, respond in helpful answers using Markdown.
-When providing code, ALWAYS wrap it in standard Markdown code blocks with the correct language identifier.
-This allows for syntax highlighting and easy copying."""
+When providing code, ALWAYS wrap it in standard Markdown code blocks with the correct language identifier."""
+
+import re
 
 def generate_image(prompt):
-    """Generates an image using OpenAI DALL-E 3 (Reliable fallback)."""
+    """Generates an image using OpenRouter (Gemini 2.5 Flash Image)."""
     try:
         response = requests.post(
-            "https://api.openai.com/v1/images/generations",
+            "https://openrouter.ai/api/v1/chat/completions",
             headers={
-                "Authorization": f"Bearer {OPENAI_API_KEY}",
-                "Content-Type": "application/json"
+                "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": "http://localhost:5000",
+                "X-Title": "Aura AI Assistant"
             },
             json={
-                "model": "dall-e-3",
-                "prompt": prompt,
-                "n": 1,
-                "size": "1024x1024"
+                "model": "google/gemini-2.5-flash-image",
+                "messages": [{"role": "user", "content": f"Generate an image of: {prompt}"}],
+                "max_tokens": 1000
             },
-            timeout=30
+            timeout=120
         )
-        response.raise_for_status()
+        
+        if response.status_code != 200:
+            print(f"OpenRouter Image API Error: {response.text}")
+            return None
+            
         data = response.json()
-        return data["data"][0]["url"]
+        
+        if "choices" in data and len(data["choices"]) > 0:
+            message = data["choices"][0].get("message", {})
+            
+            # 1. Check for 'image' field (Direct base64 output)
+            image_data = message.get("image", {})
+            if isinstance(image_data, dict) and image_data.get("data"):
+                b64_data = image_data["data"]
+                # Ensure it has the data URI prefix for the frontend
+                if not b64_data.startswith("data:"):
+                    return f"data:image/png;base64,{b64_data}"
+                return b64_data
+
+            # 2. Fallback: check content for markdown or raw URL
+            content = message.get("content", "")
+            if content:
+                match = re.search(r'\((https?://[^\)]+)\)', content)
+                if match: return match.group(1)
+                
+                match = re.search(r'https?://[^\s\a-z]+', content, re.IGNORECASE)
+                if match: return match.group(0)
+
+        return None
     except Exception as e:
-        print(f"Image Gen Error: {e}")
+        print(f"Image Gen Exception: {e}")
         return None
 
 @app.route('/chat', methods=['POST'])
 def chat():
     try:
         data = request.json
+        if not data:
+            return jsonify({"error": "No data provided"}), 400
+            
         user_message = data.get('message', '')
+        image_data = data.get('image') # Base64 data from frontend
 
-        if not user_message:
-            return jsonify({"error": "No message provided"}), 400
+        if not user_message and not image_data:
+            return jsonify({"error": "No message or image provided"}), 400
 
-        # --- IMAGE GENERATION DETECTION ---
-        if user_message.lower().startswith("generate") or "image" in user_message.lower():
+        # --- IMAGE GENERATION DETECTION (Only if no input image is provided) ---
+        if not image_data and (user_message.lower().startswith("generate") or "image" in user_message.lower()):
             img_url = generate_image(user_message)
             if img_url:
                 return jsonify({
@@ -72,24 +94,57 @@ def chat():
             else:
                 return jsonify({
                     "type": "text",
-                    "response": "I tried to generate an image but hit a service limit. Please try again or rephrase your prompt."
+                    "response": "I tried to generate an image but it failed. Please check your OpenRouter credits or try again."
                 })
 
-        # --- TEXT GENERATION (Gemini 2.5 Flash) ---
-        response = client.models.generate_content(
-            model='gemini-2.5-flash',
-            contents=user_message,
-            config={'system_instruction': SYSTEM_PROMPT}
-        )
+        # --- TEXT / IMAGE UNDERSTANDING (OpenRouter - Free Models) ---
+        selected_model = "google/gemma-3-27b-it:free" # Default high-quality free model
+        
+        # Combine system prompt with user message for models that don't support 'system' role
+        full_user_message = f"{SYSTEM_PROMPT}\n\nUser Question: {user_message}"
+        
+        messages = []
+        if image_data:
+            selected_model = "nvidia/nemotron-nano-12b-v2-vl:free" # Vision-capable free model
+            user_content = []
+            if user_message:
+                user_content.append({"type": "text", "text": full_user_message})
+            user_content.append({
+                "type": "image_url",
+                "image_url": {"url": image_data}
+            })
+            messages.append({"role": "user", "content": user_content})
+        else:
+            messages.append({"role": "user", "content": full_user_message})
 
-        bot_response = response.text
+        response = requests.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": "http://localhost:5000",
+                "X-Title": "Aura AI Assistant"
+            },
+            json={
+                "model": selected_model,
+                "messages": messages,
+                "max_tokens": 1000
+            },
+            timeout=60
+        )
+        
+        if response.status_code != 200:
+            return jsonify({"type": "text", "response": "API Error: " + response.text}), 500
+            
+        data = response.json()
+        bot_response = data["choices"][0]["message"]["content"]
         return jsonify({"type": "text", "response": bot_response})
 
     except Exception as e:
-        print(f"DEBUG ERROR: {e}")
+        print(f"Chat Error: {e}")
         return jsonify({
             "type": "text", 
-            "response": "I'm having a bit of trouble connecting to my brain. Please check the API key or try again in a moment."
+            "response": "I'm having a bit of trouble connecting to my brain. Please try again in a moment."
         })
 
 if __name__ == '__main__':

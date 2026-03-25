@@ -3,10 +3,42 @@ const userInput = document.getElementById('user-input');
 const sendBtn = document.getElementById('send-btn');
 const suggestions = document.getElementById('suggestions');
 
+const uploadBtn = document.getElementById('upload-btn');
+const imageInput = document.getElementById('image-input');
+const imagePreviewContainer = document.getElementById('image-preview-container');
+const imagePreview = document.getElementById('image-preview');
+const removeImageBtn = document.getElementById('remove-image');
+
+let selectedImageBase64 = null;
+
 // Event Listeners
 sendBtn.addEventListener('click', sendMessage);
 userInput.addEventListener('keypress', (e) => {
     if (e.key === 'Enter') sendMessage();
+});
+
+uploadBtn.addEventListener('click', () => imageInput.click());
+
+imageInput.addEventListener('change', () => {
+    const file = imageInput.files[0];
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            selectedImageBase64 = e.target.result;
+            imagePreview.src = selectedImageBase64;
+            imagePreviewContainer.style.display = 'block';
+            uploadBtn.classList.add('active');
+        };
+        reader.readAsDataURL(file);
+    }
+});
+
+removeImageBtn.addEventListener('click', () => {
+    selectedImageBase64 = null;
+    imagePreview.src = '';
+    imagePreviewContainer.style.display = 'none';
+    imageInput.value = '';
+    uploadBtn.classList.remove('active');
 });
 
 // Suggestion chips
@@ -96,6 +128,7 @@ function appendMessage(role, text, type = 'text', imageUrl = null) {
     
     msgDiv.innerHTML = `
         <div class="message-content">
+            ${role === 'user' && imageUrl ? `<img src="${imageUrl}" class="user-attached-image" style="max-width: 100%; border-radius: 12px; margin-bottom: 8px; display: block;">` : ''}
             ${content}
             <span class="timestamp">${getTime()}</span>
         </div>
@@ -168,7 +201,8 @@ async function sendMessage() {
     if (!message) return;
 
     userInput.value = '';
-    appendMessage('user', message);
+    userInput.value = '';
+    appendMessage('user', message, 'text', selectedImageBase64);
 
     showTyping();
 
@@ -178,8 +212,16 @@ async function sendMessage() {
             headers: {
                 'Content-Type': 'application/json'
             },
-            body: JSON.stringify({ message })
+            body: JSON.stringify({ 
+                message,
+                image: selectedImageBase64 
+            })
         });
+
+        // Clear image after sending
+        if (selectedImageBase64) {
+            removeImageBtn.click();
+        }
 
         const data = await response.json();
         

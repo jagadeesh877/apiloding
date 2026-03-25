@@ -338,6 +338,59 @@ input {
     box-shadow: 0 0 20px rgba(168, 85, 247, 0.6);
 }
 
+.upload-trigger {
+    margin-right: 10px;
+}
+
+.upload-trigger.active {
+    color: var(--accent-cyan);
+    text-shadow: 0 0 10px rgba(6, 182, 212, 0.5);
+}
+
+.image-preview-container {
+    padding: 0 30px;
+    margin-bottom: 10px;
+    display: none;
+    animation: slideUp 0.3s ease-out;
+}
+
+.image-preview-wrapper {
+    position: relative;
+    width: 60px;
+    height: 60px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 2px solid var(--accent-cyan);
+}
+
+.image-preview-wrapper img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.remove-image {
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    width: 20px;
+    height: 20px;
+    background: #ef4444;
+    border-radius: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-size: 0.7rem;
+    color: white;
+    cursor: pointer;
+    border: 2px solid var(--bg-dark);
+}
+
+@keyframes slideUp {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
 /* Animations */
 @keyframes slideIn {
     from { opacity: 0; transform: translateY(10px); }
